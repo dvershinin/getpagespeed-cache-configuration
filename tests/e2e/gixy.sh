@@ -3,7 +3,7 @@
 # is a server-level include, so it is wrapped in a minimal nginx.conf.
 set -eu
 
-pip install --quiet --disable-pip-version-check --root-user-action=ignore 'gixy-ng>=0.2.70'
+pip install --quiet --disable-pip-version-check --root-user-action=ignore 'gixy-ng>=0.2.71'
 
 mkdir -p /tmp/gixy
 cat >/tmp/gixy/nginx.conf <<'CONF'

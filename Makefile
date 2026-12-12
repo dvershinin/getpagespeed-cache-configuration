@@ -7,7 +7,7 @@ PACKAGE_FILES := getpagespeed-cache-configuration.php includes templates LICENSE
 test:
 	find . -path './.git' -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l
 	php tests/unit/run.php
-	sh -n tests/benchmark.sh tests/e2e/setup.sh tests/e2e/test.sh tests/e2e/nginx/entrypoint.sh
+	sh -n tests/benchmark.sh tests/e2e/gixy.sh tests/e2e/setup.sh tests/e2e/test.sh tests/e2e/nginx/entrypoint.sh
 	docker compose --file tests/e2e/docker-compose.yml config --quiet
 
 e2e:

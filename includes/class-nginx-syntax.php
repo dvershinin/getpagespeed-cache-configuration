@@ -91,6 +91,9 @@ final class Nginx_Syntax {
 	/**
 	 * Generate statements that copy $args and remove non-content-changing parameters.
 	 *
+	 * Patterns that start with (.*) carry an explicit ^: PCRE2 anchors a leading .* by itself, but an
+	 * unanchored search retried at every offset is quadratic in the length of the query string.
+	 *
 	 * @param string $variable   Nginx variable name without the dollar sign.
 	 * @param array  $parameters Clean parameter names.
 	 * @return string
@@ -99,14 +102,14 @@ final class Nginx_Syntax {
 		$result = 'set $' . $variable . " \$args;\n";
 
 		foreach ( $parameters as $parameter ) {
-			$result .= 'if ($' . $variable . ' ~ (.*)(?:&|^)' . preg_quote( $parameter, '/' ) . '=[^&]*(.*)) { ';
+			$result .= 'if ($' . $variable . ' ~ ^(.*)(?:&|^)' . preg_quote( $parameter, '/' ) . '=[^&]*(.*)) { ';
 			$result .= 'set $' . $variable . ' $1$2; }' . "\n";
 		}
 
 		$result .= "\n# Normalize separators left after removing tracking parameters.\n";
 		$result .= 'if ($' . $variable . ' ~ ^&(.*)) { set $' . $variable . ' $1; }' . "\n";
-		$result .= 'if ($' . $variable . ' ~ (.*)&$) { set $' . $variable . ' $1; }' . "\n";
-		$result .= 'if ($' . $variable . ' ~ (.*)&&+(.*)) { set $' . $variable . ' $1&$2; }';
+		$result .= 'if ($' . $variable . ' ~ ^(.*)&$) { set $' . $variable . ' $1; }' . "\n";
+		$result .= 'if ($' . $variable . ' ~ ^(.*)&&+(.*)) { set $' . $variable . ' $1&$2; }';
 
 		return $result;
 	}

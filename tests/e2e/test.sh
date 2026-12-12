@@ -147,6 +147,38 @@ assert_body AMP_MOBILE_CACHE_MARKER
 grep -Fq 'index-mobile.html' "$headers_file" || fail 'Expected mobile cache filename in diagnostic header.'
 echo 'PASS issue 232 query-string mobile cache regression'
 
+post_json settings '{"cache_mobile":1,"do_caching_mobile_files":1,"cache_query_strings":["amp","a"]}'
+post_json cache '{"path":"/query-page/","args":"a=1&b=2","content":"QUERY_CACHE_MARKER"}'
+
+attempt=0
+while [ "$attempt" -lt 20 ]; do
+    request "${base_url}/query-page/?a=1&b=2"
+    if grep -Eiq '^X-Rocket-Nginx-Serving-Static: HIT' "$headers_file"; then
+        break
+    fi
+    attempt=$((attempt + 1))
+    sleep 1
+done
+assert_header X-Rocket-Nginx-Serving-Static HIT
+assert_body QUERY_CACHE_MARKER
+
+request "${base_url}/query-page/?a=1&b=2&utm_source=x"
+assert_header X-Rocket-Nginx-Serving-Static HIT
+assert_body QUERY_CACHE_MARKER
+echo 'PASS tracking parameter in third position is stripped'
+
+request "${base_url}/query-page/?utm_source=x&a=1&utm_medium=y&b=2"
+assert_header X-Rocket-Nginx-Serving-Static HIT
+assert_body QUERY_CACHE_MARKER
+echo 'PASS two tracking parameters are stripped'
+
+request "${base_url}/cached-page/?xutm_source=1"
+assert_header X-Rocket-Nginx-Serving-Static BYPASS
+echo 'PASS a parameter that only ends in a tracked name is kept'
+
+compose run --rm gixy || fail 'Gixy reported findings in the generated WP Rocket configuration'
+echo 'PASS Gixy finds nothing in the generated WP Rocket configuration'
+
 post_json asset '{"path":"/uploads/e2e.css","content":"body{color:#123}"}'
 request "${base_url}/wp-content/uploads/e2e.css"
 assert_header Cache-Control 'max-age=7776000'
@@ -282,4 +314,4 @@ post_json check '{}'
 grep -Fq '"status":"active"' "$body_file" || fail "Include check must report active, got: $(cat "$body_file")"
 echo 'PASS include check confirms Nginx loaded the WP Super Cache configuration'
 
-echo '26 E2E tests, 0 failures'
+echo '30 E2E tests, 0 failures'

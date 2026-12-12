@@ -77,12 +77,14 @@ final class Integrations {
 	}
 
 	/**
-	 * Fingerprint of the active integration and of settings no hook reports.
+	 * Fingerprint of the plugin version, the active integration and settings no hook reports.
+	 *
+	 * The version makes a plugin update regenerate the file, so generator fixes reach existing sites.
 	 *
 	 * @return string
 	 */
 	public function get_change_token() {
 		$integration = $this->get_active();
-		return $integration->get_id() . ':' . $integration->get_change_token();
+		return GETPAGESPEED_CACHE_CONFIGURATION_VERSION . ':' . $integration->get_id() . ':' . $integration->get_change_token();
 	}
 }

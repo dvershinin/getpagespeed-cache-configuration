@@ -248,7 +248,7 @@ final class WP_Rocket implements Integration {
 		$result       .= "set \$rocket_args_tmp \$rocket_args;\n";
 
 		foreach ( $query_strings as $parameter ) {
-			$result .= 'if ($rocket_args_tmp ~ (.*)(?:&|^)' . preg_quote( $parameter, '/' ) . '=[^&]*(.*)) { ';
+			$result .= 'if ($rocket_args_tmp ~ ^(.*)(?:&|^)' . preg_quote( $parameter, '/' ) . '=[^&]*(.*)) { ';
 			$result .= 'set $rocket_has_query_cache 1; }' . "\n";
 		}
 

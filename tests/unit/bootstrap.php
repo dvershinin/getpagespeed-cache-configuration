@@ -11,6 +11,7 @@ if ( ! is_dir( $test_root ) ) {
 define( 'ABSPATH', $test_root . '/wordpress/' );
 define( 'WP_CONTENT_DIR', $test_root . '/wordpress/wp-content' );
 define( 'GETPAGESPEED_CACHE_CONFIGURATION_PLUGIN_DIR', dirname( __DIR__, 2 ) . '/' );
+define( 'GETPAGESPEED_CACHE_CONFIGURATION_VERSION', '0.0.0-test' );
 
 $GLOBALS['wp_options'] = array();
 $GLOBALS['wp_filters'] = array();

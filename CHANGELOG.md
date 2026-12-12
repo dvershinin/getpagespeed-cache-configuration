@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1 - 2026-12-12
+
+- Start every generated query-string regex that begins with `(.*)` with an explicit `^`: the tracking-parameter lines, the separator normalisers and the WP Rocket cache-query-string lines. Nginx behaves the same, because PCRE2 already anchors a leading `.*` and `$args` cannot hold a newline, but the cost no longer depends on that optimisation: an unanchored search retried at every offset is quadratic in the length of the query string.
+- Add the plugin version to the regeneration token, so the first admin request after an update rewrites `default.conf`. Until now a change to the generated rules reached an existing site only when somebody saved settings. The file is replaced without a check for hand edits, as on any settings save.
+- Tests pin the whole emitted regex lines and the version in the token. The e2e suite strips a tracking parameter in third position and two at once, keeps a parameter whose name only ends in a tracked name, and runs Gixy (gixy-ng 0.2.68 or later) on the generated file.
+
 ## 1.4.0 - 2026-11-14
 
 - Add a Brotli check to "Check Nginx include". The plugin requests the front page as a client that accepts only Brotli and remembers whether the answer was Brotli-encoded. PHP cannot see which modules Nginx loaded, and the generated file never contains a module directive, so the response of the site is the signal.

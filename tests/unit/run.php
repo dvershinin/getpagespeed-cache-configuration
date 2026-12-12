@@ -121,6 +121,26 @@ test_case(
 );
 
 test_case(
+	'WP Rocket query-string regexes are anchored',
+	function () {
+		$GLOBALS['wp_options'][ WP_Rocket::OPTION_NAME ] = array( 'cache_query_strings' => array( 'amp' ) );
+		$config = new_writer()->generate();
+		$lines  = array(
+			'if ($rocket_args ~ ^(.*)(?:&|^)utm_source=[^&]*(.*)) { set $rocket_args $1$2; }',
+			'if ($rocket_args ~ ^&(.*)) { set $rocket_args $1; }',
+			'if ($rocket_args ~ ^(.*)&$) { set $rocket_args $1; }',
+			'if ($rocket_args ~ ^(.*)&&+(.*)) { set $rocket_args $1&$2; }',
+			'if ($rocket_args_tmp ~ ^(.*)(?:&|^)amp=[^&]*(.*)) { set $rocket_has_query_cache 1; }',
+		);
+		foreach ( $lines as $line ) {
+			assert_true( false !== strpos( $config, $line . "\n" ), 'Missing generated line: ' . $line );
+		}
+		assert_true( false === strpos( $config, '~ (.*)' ), 'Every regex that starts with (.*) must be anchored.' );
+		unset( $GLOBALS['wp_options'][ WP_Rocket::OPTION_NAME ] );
+	}
+);
+
+test_case(
 	'generated config serves assets directly and protects configuration files',
 	function () {
 		$config = new_writer()->generate();
@@ -255,7 +275,8 @@ test_case(
 				assert_true( false !== strpos( $config, 'if ($http_cookie != "") {' ), 'The any-cookie setting must bypass.' );
 				assert_true( false !== strpos( $config, 'if ($http_user_agent ~* "(Android|Elaine/3.0|2.0 MMP)") {' ), 'Mobile browsers must be matched as WP Super Cache writes them.' );
 				assert_true( false !== strpos( $config, 'if ($http_user_agent ~* "^(w3c|acs-)") {' ), 'Mobile prefixes must be anchored.' );
-				assert_true( false !== strpos( $config, 'utm_source=[^&]*' ), 'Configured tracking parameters must be stripped.' );
+				assert_true( false !== strpos( $config, "if (\$gpscc_args ~ ^(.*)(?:&|^)utm_source=[^&]*(.*)) { set \$gpscc_args \$1\$2; }\n" ), 'Configured tracking parameters must be stripped by an anchored regex.' );
+				assert_true( false === strpos( $config, '~ (.*)' ), 'Every regex that starts with (.*) must be anchored.' );
 				assert_true( false === strpos( $config, 'bad name' ), 'Invalid parameter names must be dropped.' );
 				assert_true( false !== strpos( $config, '|currency|shop_[0-9]+)' ), 'Extra and rejected cookies must bypass.' );
 				unset( $GLOBALS['wp_options']['permalink_structure'] );
@@ -328,8 +349,15 @@ test_case(
 		$GLOBALS['wp_options'] = array();
 		$writer                = new_writer();
 		assert_same( true, $writer->maybe_regenerate(), 'The first run after an upgrade must regenerate.' );
-		assert_same( 'wp-rocket:', get_option( Config_Writer::SOURCE_TOKEN_OPTION ), 'The source token must be recorded.' );
+		assert_same( '0.0.0-test:wp-rocket:', get_option( Config_Writer::SOURCE_TOKEN_OPTION ), 'The source token must be recorded.' );
 		assert_same( false, $writer->maybe_regenerate(), 'An unchanged source must not regenerate.' );
+
+		// Tokens stored by 1.4.0 and earlier carry no version; a token from another version must not match either.
+		foreach ( array( 'wp-rocket:', '0.0.0-old:wp-rocket:' ) as $stored ) {
+			update_option( Config_Writer::SOURCE_TOKEN_OPTION, $stored );
+			assert_same( true, new_writer()->maybe_regenerate(), 'A plugin update must regenerate (stored ' . $stored . ').' );
+			assert_same( '0.0.0-test:wp-rocket:', get_option( Config_Writer::SOURCE_TOKEN_OPTION ), 'The updated token must be recorded.' );
+		}
 
 		with_wpsc_config(
 			'',

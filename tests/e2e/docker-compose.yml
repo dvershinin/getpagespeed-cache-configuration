@@ -79,6 +79,15 @@ services:
     volumes:
       - wordpress_data:/var/www/html
 
+  gixy:
+    image: python:3.12-alpine
+    profiles: ["gixy"]
+    entrypoint: ["/bin/sh"]
+    command: ["/gixy/gixy.sh"]
+    volumes:
+      - wordpress_data:/var/www/html:ro
+      - ./gixy.sh:/gixy/gixy.sh:ro
+
 volumes:
   mysql_data:
   wordpress_data:

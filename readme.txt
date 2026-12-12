@@ -4,7 +4,7 @@ Tags: cache, nginx, page cache, wp rocket, wp super cache
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.4.1
 License: MIT
 License URI: https://opensource.org/license/mit
 
@@ -98,6 +98,11 @@ The generated configuration denies HTTP access to that file.
 
 == Changelog ==
 
+= 1.4.1 =
+
+* Anchor the generated query-string regexes with an explicit ^, so their cost stays linear in the length of the query string on any regex engine.
+* Regenerate the configuration file on the first admin request after a plugin update, so fixes to the generated rules reach existing sites. As on any settings save, the file is replaced, including hand edits.
+
 = 1.4.0 =
 
 * Detect whether Nginx compresses pages with Brotli as part of "Check Nginx include", and show the result on the settings page.
@@ -133,6 +138,10 @@ The generated configuration denies HTTP access to that file.
 * Add atomic writes and deny HTTP access to generated configuration files.
 
 == Upgrade Notice ==
+
+= 1.4.1 =
+
+The configuration file is regenerated on the first admin page load after the update. Reload Nginx afterwards.
 
 = 1.4.0 =
 

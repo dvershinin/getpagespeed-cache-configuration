@@ -93,7 +93,7 @@ wait_for_brotli() {
     expected=$1
     attempt=0
     while [ "$attempt" -lt 20 ]; do
-        request --header 'Accept-Encoding: br' "${base_url}/brotli-page/"
+        request --header 'Accept: text/html' --header 'Accept-Encoding: br' "${base_url}/brotli-page/"
         if grep -Eiq '^Content-Encoding: br([[:space:]]|$)' "$headers_file"; then
             [ "$expected" = on ] && return 0
         else
@@ -314,4 +314,161 @@ post_json check '{}'
 grep -Fq '"status":"active"' "$body_file" || fail "Include check must report active, got: $(cat "$body_file")"
 echo 'PASS include check confirms Nginx loaded the WP Super Cache configuration'
 
-echo '30 E2E tests, 0 failures'
+# Activate Cache Enabler only on the next PHP request, after removing WPSC's
+# drop-in settings. No external cache plugin is installed by these fixtures.
+post_json integration '{"name":"cache-enabler"}'
+post_json cache-enabler '{"use_trailing_slashes":1,"compress_cache":1,"mobile_cache":1,"convert_image_urls_to_webp":1}'
+wait_for_reload
+compose run --rm gixy || fail 'Gixy reported findings in the Cache Enabler configuration'
+echo 'PASS Gixy finds nothing in the generated Cache Enabler configuration'
+
+ce_request() {
+    request --header "Accept: text/html" "$@"
+}
+
+assert_ce_vary() {
+    for vary in Accept-Encoding Accept User-Agent; do
+        grep -Ei '^Vary:' "$headers_file" | grep -Eiq "(^|[ ,])${vary}([ ,]|$(printf '\r')?$)" || fail "Expected Vary to include ${vary}"
+    done
+}
+
+post_json cache '{"layout":"cache-enabler","path":"/brotli-page/","content":"CE_BROTLI_PROBE_MARKER padded plain HTML fixture for dynamic Brotli toggle verification"}'
+
+# Each content representation has a distinguishable decoded body. A double
+# compression bug cannot pass these checks by merely setting the right header.
+post_json cache '{"layout":"cache-enabler","path":"/ce-page/","content":"CE_PLAIN_MARKER","gzip_content":"CE_GZIP_MARKER","brotli":true}'
+post_json cache '{"layout":"cache-enabler","path":"/ce-page/","https":true,"content":"CE_HTTPS_PLAIN_MARKER","gzip_content":"CE_HTTPS_GZIP_MARKER","brotli":true}'
+post_json cache '{"layout":"cache-enabler","path":"/ce-page/","https":true,"mobile":true,"webp":true,"content":"CE_MOBILE_WEBP_MARKER"}'
+
+for brotli_mode in off on; do
+    if [ "$brotli_mode" = on ]; then
+        post_json brotli '{"enabled":true}'
+    else
+        post_json brotli '{"enabled":false}'
+    fi
+    wait_for_brotli "$brotli_mode"
+    post_json check '{}'
+    wait_for_reload
+
+    ce_request --compressed --header 'Accept-Encoding: gzip, br' --header 'X-Forwarded-Proto: https' "${base_url}/ce-page/"
+    assert_header X-GetPageSpeed-Cache HIT
+    assert_header Content-Encoding br
+    assert_ce_vary
+    grep -Fxq 'CE_BROTLI_MARKER padded cache fixture for decoded response verification' "$body_file" || fail 'Expected once-decoded Brotli fixture body'
+    [ "$(grep -Eic '^Content-Encoding:' "$headers_file")" -eq 1 ] || fail 'Expected one Content-Encoding header'
+    ce_request --header 'Accept-Encoding: gzip, br' --header 'X-Forwarded-Proto: https' "${base_url}/ce-page/"
+    assert_header Content-Type 'text/html; charset=UTF-8'
+    [ "$(base64 < "$body_file" | tr -d '\r\n')" = 'H0YA8MXaOa2mFf0gpD77J/fKRKLABhxpgJRJQAPwaYjOmdeTOC41BcmWI7HZDVB46Zj/vqNjQPsSLCYC' ] || fail 'Nginx changed precompressed Brotli bytes'
+
+    ce_request --compressed --header 'Accept-Encoding: gzip' "${base_url}/ce-page/"
+    assert_header X-GetPageSpeed-Cache HIT
+    assert_header Content-Encoding gzip
+    grep -Fxq CE_GZIP_MARKER "$body_file" || fail 'Expected once-decoded HTTP gzip fixture body'
+
+    ce_request --header 'Accept-Encoding: identity' "${base_url}/ce-page/"
+    assert_header X-GetPageSpeed-Cache HIT
+    assert_no_header Content-Encoding 'Identity must serve the plain Cache Enabler file'
+    assert_body CE_PLAIN_MARKER
+    echo "PASS Cache Enabler br, HTTP gzip and plain with Nginx Brotli ${brotli_mode}"
+done
+
+# Turn dynamic compression off for negative negotiation checks.
+post_json brotli '{"enabled":false}'
+wait_for_brotli off
+post_json check '{}'
+wait_for_reload
+
+ce_request --header 'Accept-Encoding: br;q=0, gzip;q=0' "${base_url}/ce-page/"
+assert_header X-GetPageSpeed-Cache HIT
+assert_no_header Content-Encoding 'q=0 must exclude both compressed encodings'
+assert_body CE_PLAIN_MARKER
+ce_request --compressed --header 'Accept-Encoding: br;q=0, gzip' "${base_url}/ce-page/"
+assert_header Content-Encoding gzip
+assert_body CE_GZIP_MARKER
+ce_request --compressed --header 'Accept-Encoding: gzip;q=1' "${base_url}/ce-page/"
+assert_header X-GetPageSpeed-Cache HIT
+assert_header Content-Encoding gzip
+assert_body CE_GZIP_MARKER
+for encoding in 'gzip;q=0.8' 'br;q=0.5, gzip' 'identity;q=0' 'gzip, *; q=0'; do
+    ce_request --header "Accept-Encoding: $encoding" "${base_url}/ce-page/"
+    assert_header X-GetPageSpeed-Cache BYPASS
+done
+echo 'PASS Cache Enabler excludes q=0 and sends weighted negotiation to PHP'
+
+request --header "Accept: text/html, image/webp" --header 'Accept-Encoding: identity' --header 'X-Forwarded-Proto: https' --header 'User-Agent: Mozilla/5.0 (iPhone; Mobile)' "${base_url}/ce-page/"
+assert_header X-GetPageSpeed-Cache HIT
+assert_body CE_MOBILE_WEBP_MARKER
+ce_request --header 'User-Agent: Mozilla/5.0 (iPhone; Mobile)' "${base_url}/ce-page/"
+assert_header X-GetPageSpeed-Cache MISS
+ce_request "${base_url}/ce-missing/"
+assert_header X-GetPageSpeed-Cache MISS
+
+post_json cache '{"layout":"cache-enabler","path":"/ce-gzip-only/","omit_plain":true,"gzip_content":"CE_ONLY_GZIP"}'
+ce_request --compressed --header 'Accept-Encoding: br, gzip' "${base_url}/ce-gzip-only/"
+assert_header X-GetPageSpeed-Cache HIT
+assert_header Content-Encoding gzip
+assert_body CE_ONLY_GZIP
+ce_request --header 'Accept-Encoding: br' "${base_url}/ce-gzip-only/"
+assert_header X-GetPageSpeed-Cache MISS
+post_json cache '{"layout":"cache-enabler","path":"/ce-plain-only/","content":"CE_ONLY_PLAIN"}'
+ce_request --header 'Accept-Encoding: br, gzip' "${base_url}/ce-plain-only/"
+assert_header X-GetPageSpeed-Cache HIT
+assert_no_header Content-Encoding 'Missing compressed variants must fall back to the plain file'
+assert_body CE_ONLY_PLAIN
+echo 'PASS Cache Enabler variant selection and missing-file fallbacks'
+
+for cookie in 'wordpress_logged_in_test=1' 'comment_author_abc=me'; do
+    ce_request --header "Cookie: $cookie" "${base_url}/ce-page/"
+    assert_header X-GetPageSpeed-Cache BYPASS
+done
+ce_request "${base_url}/ce-page/?unknown=1"
+assert_header X-GetPageSpeed-Cache BYPASS
+ce_request --request POST "${base_url}/ce-page/"
+assert_header X-GetPageSpeed-Cache BYPASS
+ce_request "${base_url}/ce-page"
+assert_header X-GetPageSpeed-Cache BYPASS
+ce_request --path-as-is "${base_url}/ce-page/x/../"
+assert_header X-GetPageSpeed-Cache BYPASS
+
+echo 'PASS Cache Enabler cookies, queries, method and unsafe paths bypass'
+post_json cache-enabler '{"use_trailing_slashes":1,"excluded_page_paths":"#^/ce-page/#i","excluded_cookies":"/^session_/","excluded_query_strings":"/(^|&)secret=/"}'
+wait_for_reload
+ce_request "${base_url}/ce-page/"
+assert_header X-GetPageSpeed-Cache BYPASS
+ce_request --header 'Cookie: session_private=1' "${base_url}/ce-plain-only/"
+assert_header X-GetPageSpeed-Cache BYPASS
+ce_request "${base_url}/ce-plain-only/?secret=1"
+assert_header X-GetPageSpeed-Cache BYPASS
+ce_request --header 'Accept-Encoding: identity' "${base_url}/ce-plain-only/"
+assert_header X-GetPageSpeed-Cache HIT
+assert_body CE_ONLY_PLAIN
+echo 'PASS Cache Enabler configured exclusions bypass and unrelated pages still hit'
+
+post_json cache-enabler '{"use_trailing_slashes":1,"cache_expires":1,"cache_expiry_time":1}'
+wait_for_reload
+ce_request "${base_url}/ce-page/"
+assert_header X-GetPageSpeed-Cache BYPASS
+echo 'PASS Cache Enabler expiry conservatively reaches PHP'
+
+request "${base_url}/wp-content/cache/cache-enabler/nginx/ce-page/http-index.html"
+grep -Eq '^HTTP/[0-9.]+ 404' "$headers_file" || fail 'Cache Enabler files must not be directly requestable'
+post_json check '{}'
+grep -Fq '"status":"active"' "$body_file" || fail 'Include check must recognize Cache Enabler'
+
+# Removing the simulated active constant must select WP Rocket again, rather
+# than keeping the Cache Enabler configuration from the previous request.
+post_json integration '{"name":"wp-rocket"}'
+post_json settings '{"cache_mobile":0}'
+post_json check '{}'
+wait_for_reload
+request "${base_url}/cached-page/"
+assert_header X-Rocket-Nginx-Serving-Static HIT
+assert_body DESKTOP_CACHE_MARKER
+echo 'PASS Cache Enabler switching restores WP Rocket'
+post_json wp-super-cache '{"cache_compression":0}'
+wait_for_reload
+request "${base_url}/wpsc-page/"
+assert_header X-GetPageSpeed-Cache HIT
+assert_body WPSC_PLAIN_MARKER
+echo 'PASS switching restores WP Super Cache after Cache Enabler'
+echo 'E2E tests completed, 0 failures'

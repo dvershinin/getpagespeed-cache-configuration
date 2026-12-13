@@ -284,7 +284,7 @@ nginx -t &amp;&amp; systemctl reload nginx</code></pre>
 	 */
 	public function get_brotli_summary( $status ) {
 		if ( Brotli_Checker::STATUS_ACTIVE === $status ) {
-			return __( 'active. Nginx compresses pages with Brotli.', 'getpagespeed-cache-configuration' );
+			return __( 'detected in the front page response.', 'getpagespeed-cache-configuration' );
 		}
 		if ( Brotli_Checker::STATUS_INACTIVE === $status ) {
 			return __( 'not detected in the responses of this site.', 'getpagespeed-cache-configuration' );
@@ -357,7 +357,7 @@ nginx -t &amp;&amp; systemctl reload nginx</code></pre>
 
 		$integrations = $this->config_writer->get_integrations();
 		if ( ! $integrations->get_detected() ) {
-			echo '<div class="notice notice-warning"><p>' . esc_html__( 'No supported cache plugin is active (WP Rocket or WP Super Cache). The configuration can be generated, but there will be no cache files to serve.', 'getpagespeed-cache-configuration' ) . '</p></div>';
+			echo '<div class="notice notice-warning"><p>' . esc_html__( 'No supported cache plugin is active (WP Rocket, WP Super Cache or Cache Enabler). The configuration can be generated, but there will be no cache files to serve.', 'getpagespeed-cache-configuration' ) . '</p></div>';
 		}
 
 		foreach ( $integrations->get_active()->get_notices() as $message ) {

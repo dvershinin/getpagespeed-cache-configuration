@@ -149,6 +149,6 @@ function __( $text, $domain = 'default' ) {
 	return $text;
 }
 
-foreach ( array( 'class-nginx-syntax', 'class-settings-reader', 'interface-integration', 'integrations/class-wp-rocket', 'integrations/class-wp-super-cache', 'class-integrations', 'class-config-writer', 'class-include-checker', 'class-brotli-checker', 'class-admin-page' ) as $file ) {
+foreach ( array( 'class-nginx-syntax', 'class-settings-reader', 'interface-integration', 'integrations/class-wp-rocket', 'integrations/class-wp-super-cache', 'integrations/class-cache-enabler', 'class-integrations', 'class-config-writer', 'class-include-checker', 'class-brotli-checker', 'class-admin-page' ) as $file ) {
 	require_once GETPAGESPEED_CACHE_CONFIGURATION_PLUGIN_DIR . 'includes/' . $file . '.php';
 }

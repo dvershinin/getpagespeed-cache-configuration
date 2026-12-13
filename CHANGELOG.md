@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 - 2026-12-13
+
+- Detect Cache Enabler and serve its plain, gzip and HTTPS Brotli cache files, including mobile and WebP variants.
+- Warn and keep page requests in PHP for versions below 1.8.17, unknown versions, time-based expiry and exclusions that require PHP.
+- Report Brotli as observed in the response so that precompressed files are counted correctly.
+
 ## 1.4.1 - 2026-12-12
 
 - Start every generated query-string regex that begins with `(.*)` with an explicit `^`: the tracking-parameter lines, the separator normalisers and the WP Rocket cache-query-string lines. Nginx behaves the same, because PCRE2 already anchors a leading `.*` and `$args` cannot hold a newline, but the cost no longer depends on that optimisation: an unanchored search retried at every offset is quadratic in the length of the query string.

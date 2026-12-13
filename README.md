@@ -11,6 +11,7 @@ Supported cache plugins:
 |---|---|
 | WP Rocket | [Rocket-Nginx](https://github.com/SatelliteWP/rocket-nginx) 3.1.2 template, fed from WP Rocket settings |
 | WP Super Cache | The conditions of the mod_rewrite rules WP Super Cache writes for Apache, fed from `wp-cache-config.php` |
+| Cache Enabler | [Cache Enabler 1.8.17](https://wordpress.org/plugins/cache-enabler/) disk keys and exclusions from the `cache_enabler` option |
 
 The plugin does not replace the cache plugin and does not create page-cache files.
 It mirrors the settings that determine how those files are named and when a
@@ -22,7 +23,7 @@ plugin; WP Rocket is the default when none is detected.
 - WordPress 6.0 or newer
 - PHP 7.4 or newer
 - Nginx
-- WP Rocket or WP Super Cache for production cache generation
+- WP Rocket, WP Super Cache or Cache Enabler 1.8.17+ for production cache generation
 - Permission for the PHP worker to write under the uploads directory
 
 ## Installation
@@ -65,13 +66,13 @@ wp-content/uploads/getpagespeed-cache-configuration/default.conf
 
 It includes:
 
-- direct page-cache lookup for the variants the cache plugin writes (HTTPS, gzip, and for WP Rocket mobile);
+- direct page-cache lookup for the variants the cache plugin writes (HTTPS, gzip, Brotli, mobile and WebP depending on the plugin);
 - query-string rules sourced from the cache plugin;
 - cache bypasses for POST, authenticated users, carts, and maintenance mode;
 - direct Nginx locations for CSS, JavaScript, images, and fonts;
 - a deny rule preventing generated `.conf` files from being downloaded;
 - the probe location used by the include check;
-- optional diagnostic headers: `X-Rocket-Nginx-*` for WP Rocket, `X-GetPageSpeed-Cache*` for WP Super Cache.
+- optional diagnostic headers: `X-Rocket-Nginx-*` for WP Rocket, `X-GetPageSpeed-Cache*` for WP Super Cache and Cache Enabler.
 
 ### Brotli
 
@@ -98,6 +99,13 @@ Brotli added by a CDN in front of Nginx also counts as in use, which keeps the
 behaviour from before 1.4.0. The WP Super Cache rules always serve its gzip
 file to gzip clients and do not depend on the result.
 
+### Cache Enabler notes
+
+- Nginx checks the exact scheme, mobile and WebP variant. It prefers an accepted HTTPS `.br` file, then `.gz`, then plain HTML. Each file can exist independently. Serving precompressed files needs no Brotli module.
+- Direct serving is limited to HTML GET requests. Fractional encoding preferences, unsafe paths and excluded requests go to PHP. By default only tracking parameters are allowed, and login, comment and password cookies bypass the cache.
+- Path and query exclusions accept delimited PCRE patterns with optional `i`. Cookie patterns support simple prefixes and exact names such as `/^session_/` and `/^cart$/`. Unsupported rules, post ID exclusions, custom bypass filters and positive cache expiry leave page requests to PHP.
+- Check the settings page after an upgrade or settings change. Run `nginx -t` and reload Nginx to apply the generated rules. Until reload, the previously loaded rules still apply.
+
 ### WP Super Cache notes
 
 - Works in both "Simple" and "Expert" delivery modes; the supercache files are the same.
@@ -119,7 +127,7 @@ Server operators can customize advanced values in code:
 - `getpagespeed_cache_configuration_output_path`
 - `getpagespeed_cache_configuration_config_name`
 - `getpagespeed_cache_configuration_wp_content_folder`
-- `getpagespeed_cache_configuration_integration` (`wp-rocket` or `wp-super-cache`)
+- `getpagespeed_cache_configuration_integration` (`wp-rocket`, `wp-super-cache` or `cache-enabler`)
 - `getpagespeed_cache_configuration_brotli_status` (`active` or `inactive`, WP Rocket)
 - `getpagespeed_cache_configuration_query_strings_ignore` (WP Rocket)
 - `getpagespeed_cache_configuration_cache_reject_cookies` (WP Rocket)
@@ -140,7 +148,7 @@ make benchmark  # Compare identical responses through Nginx and WordPress/PHP
 make package    # Build the release zip from committed files
 ```
 
-The E2E suite creates WP Rocket-style and WP Super Cache-style cache files and
+The E2E suite creates WP Rocket, WP Super Cache and Cache Enabler cache files and
 settings, and verifies that Nginx serves them. It covers the query-string/mobile path reported by James Garrigan
 in [Rocket-Nginx issue #232](https://github.com/SatelliteWP/rocket-nginx/issues/232).
 

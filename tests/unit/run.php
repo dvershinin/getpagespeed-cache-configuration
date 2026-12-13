@@ -180,7 +180,7 @@ test_case(
 	'WP Rocket stays the default integration and a filter can force another',
 	function () {
 		$integrations = new Integrations( new Settings_Reader() );
-		assert_same( array( 'wp-rocket', 'wp-super-cache' ), array_keys( $integrations->all() ), 'Both integrations must be registered as peers.' );
+		assert_same( array( 'wp-rocket', 'wp-super-cache', 'cache-enabler' ), array_keys( $integrations->all() ), 'All integrations must be registered as peers.' );
 		assert_same( null, $integrations->get_detected(), 'Nothing is detected without a cache plugin.' );
 		assert_same( 'wp-rocket', $integrations->get_active()->get_id(), 'Pre-1.3.0 behavior must be kept when nothing is detected.' );
 		assert_true( false !== strpos( new_writer()->generate(), 'Serves WP Rocket cache files' ), 'The default configuration must be the WP Rocket one.' );
@@ -710,6 +710,83 @@ test_case(
 		$GLOBALS['wp_options'] = array();
 		GetPageSpeedCacheConfiguration\getpagespeed_cache_configuration()->migrate_options();
 		assert_same( array( 'getpagespeed_cache_configuration_options_migrated' => true ), $GLOBALS['wp_options'], 'Only the one-time guard may be created.' );
+	}
+);
+
+// Keep constant-based detection last. PHP cannot undefine plugin constants.
+test_case(
+	'Cache Enabler is detected on legacy versions and enables serving only after upgrade',
+	function () {
+		define( 'CE_FILE', WP_CONTENT_DIR . '/plugins/cache-enabler/cache-enabler.php' );
+		$GLOBALS['wp_options'] = array(
+			'cache_enabler' => array(
+				'cache_expires'              => 0,
+				'compress_cache'             => 1,
+				'mobile_cache'               => 1,
+				'convert_image_urls_to_webp' => 1,
+				'use_trailing_slashes'       => 1,
+			),
+		);
+		$writer = new_writer();
+		$ce     = $writer->get_integrations()->get_active();
+		assert_same( 'cache-enabler', $ce->get_id(), 'Legacy CE_FILE identifies the active plugin.' );
+		assert_true( false !== strpos( $writer->generate(), 'Cache Enabler requires PHP' ), 'Unknown versions must bypass.' );
+		define( 'CE_VERSION', '1.8.16' );
+		assert_true( false !== strpos( $ce->get_notices()[0], '1.8.17' ), 'Explain the minimum version.' );
+		assert_true( $writer->maybe_regenerate(), 'Write legacy fallback.' );
+		assert_true( false !== strpos( file_get_contents( $writer->get_output_file() ), 'Cache Enabler requires PHP' ), 'Old versions must bypass.' );
+		define( 'CACHE_ENABLER_VERSION', '1.8.17' );
+		assert_same( array(), $ce->get_notices(), 'Minimum version is supported.' );
+		assert_true( $writer->maybe_regenerate(), 'An upgrade must replace the fallback.' );
+		assert_same( false, $writer->maybe_regenerate(), 'Do not rewrite unchanged settings.' );
+		$config = file_get_contents( $writer->get_output_file() );
+		assert_true( false === strpos( $config, 'Cache Enabler requires PHP' ), 'Upgrade permits direct serving.' );
+		foreach ( array( 'gpscc:cache-enabler:', '/wp-content/cache/cache-enabler/', 'set $gpscc_compress 1;', '"-mobile"', '"-webp"', 'internal;' ) as $text ) {
+			assert_true( false !== strpos( $config, $text ), $text );
+		}
+		assert_true( false === strpos( $config, '{{' ), 'All placeholders must resolve.' );
+		assert_true( in_array( 'update_option_cache_enabler', $ce->get_regenerate_hooks(), true ), 'Regenerate on settings save.' );
+		with_wpsc_config(
+			'',
+			function () {
+				assert_same( 'wp-super-cache', new_writer()->get_integrations()->get_active()->get_id(), 'Existing detection order wins.' );
+			}
+		);
+	}
+);
+
+test_case(
+	'Cache Enabler exclusions preserve anchors and reject unsafe or unsupported patterns',
+	function () {
+		$writer   = new_writer();
+		$ce       = $writer->get_integrations()->get_active();
+		$settings = &$GLOBALS['wp_options']['cache_enabler'];
+		$settings['excluded_page_paths']    = '#^/cart/#i';
+		$settings['excluded_cookies']       = '/^session_/';
+		$settings['excluded_query_strings'] = '~(^|&)secret=~';
+		$config = $writer->generate();
+		foreach ( array( '$gpscc_path ~* "^/cart/"', '$args ~ "(^|&)secret="', '(?:^|;)\s*session_' ) as $text ) {
+			assert_true( false !== strpos( $config, $text ), $text );
+		}
+		foreach ( array( '/foo/ims', '#bad" ; return 200;#', '/[/', '/unsafe{2}/', '/foo\nbar/', 'undelimited' ) as $invalid ) {
+			$settings['excluded_page_paths'] = $invalid;
+			assert_true( false !== strpos( $writer->generate(), 'Cache Enabler requires PHP' ), $invalid );
+			assert_true( false === strpos( $writer->generate(), $invalid ), 'Rejected values must never reach Nginx.' );
+		}
+		unset( $settings['excluded_page_paths'] );
+		$settings['excluded_cookies'] = '/(secret|session)/';
+		assert_true( ! empty( $ce->get_notices() ), 'Do not drop a complex cookie exclusion.' );
+		unset( $settings['excluded_cookies'] );
+		$settings['excluded_post_ids'] = '12,42';
+		assert_true( ! empty( $ce->get_notices() ), 'Post IDs need WordPress.' );
+		unset( $settings['excluded_post_ids'] );
+		$settings['cache_expires']     = 1;
+		$settings['cache_expiry_time'] = 2;
+		assert_true( false !== strpos( $writer->generate(), 'Cache Enabler requires PHP' ), 'Do not bypass expiry checks.' );
+		$settings['cache_expiry_time'] = 0;
+		assert_same( array(), $ce->get_notices(), 'Zero hours disables expiry.' );
+		$settings['compress_cache'] = 0;
+		assert_true( false !== strpos( $writer->generate(), 'set $gpscc_compress 0;' ), 'Disable compressed lookup.' );
 	}
 );
 

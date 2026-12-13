@@ -12,9 +12,69 @@ if ( file_exists( WP_CONTENT_DIR . '/wp-cache-config.php' ) && ! defined( 'WPCAC
 	define( 'WPCACHEHOME', WP_CONTENT_DIR . '/plugins/wp-super-cache/' );
 }
 
+// Model Cache Enabler's active plugin constant on the request after switching.
+if ( file_exists( WP_CONTENT_DIR . '/e2e-cache-enabler-active' ) && ! defined( 'CACHE_ENABLER_VERSION' ) ) {
+	define( 'CACHE_ENABLER_VERSION', '1.8.17' );
+}
+
 add_action(
 	'rest_api_init',
 	function () {
+		register_rest_route(
+			'getpagespeed-cache-configuration-test/v1',
+			'/integration',
+			array(
+				'methods'             => 'POST',
+				'permission_callback' => '__return_true',
+				'callback'            => function ( WP_REST_Request $request ) {
+					$marker = WP_CONTENT_DIR . '/e2e-cache-enabler-active';
+					$config = WP_CONTENT_DIR . '/wp-cache-config.php';
+					if ( file_exists( $config ) && ! unlink( $config ) ) {
+						return new WP_Error( 'delete_failed', 'Could not disable WP Super Cache.' );
+					}
+					if ( 'cache-enabler' === $request->get_param( 'name' ) ) {
+						if ( false === file_put_contents( $marker, '1' ) ) {
+							return new WP_Error( 'write_failed', 'Could not enable Cache Enabler.' );
+						}
+					} elseif ( file_exists( $marker ) && ! unlink( $marker ) ) {
+						return new WP_Error( 'delete_failed', 'Could not disable Cache Enabler.' );
+					}
+					return array( 'updated' => true );
+				},
+			)
+		);
+		register_rest_route(
+			'getpagespeed-cache-configuration-test/v1',
+			'/cache-enabler',
+			array(
+				'methods'             => 'POST',
+				'permission_callback' => '__return_true',
+				'callback'            => function ( WP_REST_Request $request ) {
+					$settings = array_merge(
+						array(
+							'cache_expires'               => 0,
+							'cache_expiry_time'           => 0,
+							'compress_cache'              => 0,
+							'mobile_cache'                => 0,
+							'convert_image_urls_to_webp'   => 0,
+							'use_trailing_slashes'        => 1,
+							'excluded_post_ids'           => '',
+							'excluded_page_paths'         => '',
+							'excluded_cookies'            => '',
+							'excluded_query_strings'      => '',
+						),
+						$request->get_json_params()
+					);
+					update_option( 'cache_enabler', $settings );
+					$plugin = GetPageSpeedCacheConfiguration\getpagespeed_cache_configuration();
+					$result = $plugin->regenerate_config();
+					return is_wp_error( $result ) ? $result : array(
+						'updated' => true,
+						'token'   => $plugin->get_config_writer()->get_installed_probe_token(),
+					);
+				},
+			)
+		);
 		register_rest_route(
 			'getpagespeed-cache-configuration-test/v1',
 			'/wp-super-cache',
@@ -173,6 +233,28 @@ function getpagespeed_cache_configuration_test_create_cache( WP_REST_Request $re
 	}
 
 	$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+
+	if ( isset( $data['layout'] ) && 'cache-enabler' === $data['layout'] ) {
+		$directory = WP_CONTENT_DIR . '/cache/cache-enabler/' . $host . trailingslashit( $path );
+		$filename  = $directory . ( empty( $data['https'] ) ? 'http-' : 'https-' ) . 'index';
+		$filename .= empty( $data['mobile'] ) ? '' : '-mobile';
+		$filename .= empty( $data['webp'] ) ? '' : '-webp';
+		$filename .= '.html';
+		$written   = wp_mkdir_p( $directory );
+		if ( $written && empty( $data['omit_plain'] ) ) {
+			$written = false !== file_put_contents( $filename, $content );
+		}
+		if ( $written && isset( $data['gzip_content'] ) ) {
+			$written = false !== file_put_contents( $filename . '.gz', gzencode( (string) $data['gzip_content'] ) );
+		}
+		if ( $written && ! empty( $data['brotli'] ) ) {
+			// Real Brotli bytes for the fixed CE_BROTLI_MARKER body, requiring no PHP extension.
+			$bytes   = base64_decode( 'H0YA8MXaOa2mFf0gpD77J/fKRKLABhxpgJRJQAPwaYjOmdeTOC41BcmWI7HZDVB46Zj/vqNjQPsSLCYC', true );
+			$written = false !== file_put_contents( $filename . '.br', $bytes );
+		}
+		return $written ? array( 'created' => true, 'file' => $filename )
+			: new WP_Error( 'write_failed', 'Could not create Cache Enabler fixture.' );
+	}
 
 	if ( isset( $data['layout'] ) && 'supercache' === $data['layout'] ) {
 		// supercache/<host><path>/index[-https].html, with an optional .gz sibling.

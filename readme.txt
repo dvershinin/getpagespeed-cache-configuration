@@ -4,7 +4,7 @@ Tags: cache, nginx, page cache, wp rocket, wp super cache
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.1
+Stable tag: 1.5.0
 License: MIT
 License URI: https://opensource.org/license/mit
 
@@ -15,7 +15,7 @@ Generates Nginx configuration from page-cache plugin settings so Nginx can serve
 GetPageSpeed Cache Configuration generates the Nginx configuration that locates
 page-cache files on disk and serves them directly, without starting PHP.
 
-It works with WP Rocket and WP Super Cache. The plugin detects which one is
+It works with WP Rocket, WP Super Cache and Cache Enabler. The plugin detects which one is
 active and mirrors the settings that decide how cache files are named and when a
 request must bypass the cache. The cache plugin is still required to create and
 purge the page cache.
@@ -35,11 +35,12 @@ the Apache rules that WP Super Cache itself generates.
 
 This plugin is made by GetPageSpeed. It is not affiliated with or endorsed by
 WP Media (WP Rocket), Automattic (WP Super Cache), SatelliteWP (Rocket-Nginx),
-or F5 (NGINX).
+KeyCDN (Cache Enabler) or F5 (NGINX).
 
 = Brotli =
 
-Brotli makes pages smaller than gzip, and Nginx needs a module for it. One is
+Brotli can make pages smaller than gzip. Serving a Brotli file created by
+Cache Enabler needs no extra Nginx module. For compression on the fly, a module is
 available from the [GetPageSpeed repository](https://nginx-extras.getpagespeed.com/modules/brotli/),
 a subscription service with a free 30-day trial. Any Brotli module works: the
 plugin looks for Brotli in the responses of your site, not for a particular
@@ -61,7 +62,7 @@ charts its requests, errors and configuration issues over time, with a free tier
 
 == Frequently Asked Questions ==
 
-= Does this replace WP Rocket or WP Super Cache? =
+= Does this replace my cache plugin? =
 
 No. The cache plugin creates and purges the cache files. This plugin lets Nginx
 locate and serve those files without starting PHP.
@@ -76,6 +77,14 @@ WordPress admin; reload Nginx afterwards.
 Yes: compression, mobile device support, extra and rejected cookies, ignored
 tracking parameters and the "disable caching for visitors who have a cookie"
 option. Addresses containing uppercase letters are answered by PHP.
+
+= How does Cache Enabler work? =
+
+With Cache Enabler 1.8.17 or later, Nginx can serve plain HTML, gzip and
+HTTPS Brotli files, including mobile and WebP variants. Older versions,
+time-based expiry, excluded post IDs and rules that need WordPress leave
+page requests to PHP. Check the settings page for warnings and reload
+Nginx after configuration changes.
 
 = Does the plugin reload Nginx? =
 
@@ -97,6 +106,10 @@ To the uploads directory: `wp-content/uploads/getpagespeed-cache-configuration/d
 The generated configuration denies HTTP access to that file.
 
 == Changelog ==
+
+= 1.5.0 =
+
+* Add Cache Enabler support, including precompressed Brotli and gzip files.
 
 = 1.4.1 =
 
@@ -138,6 +151,10 @@ The generated configuration denies HTTP access to that file.
 * Add atomic writes and deny HTTP access to generated configuration files.
 
 == Upgrade Notice ==
+
+= 1.5.0 =
+
+Use Cache Enabler 1.8.17 or later for direct serving. Open the settings page, test the generated configuration and reload Nginx.
 
 = 1.4.1 =
 

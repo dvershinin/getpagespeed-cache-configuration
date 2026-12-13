@@ -29,7 +29,7 @@ final class Integrations {
 	 * @param Settings_Reader $settings_reader Settings reader.
 	 */
 	public function __construct( Settings_Reader $settings_reader ) {
-		foreach ( array( new Integrations\WP_Rocket( $settings_reader ), new Integrations\WP_Super_Cache( $settings_reader ) ) as $integration ) {
+		foreach ( array( new Integrations\WP_Rocket( $settings_reader ), new Integrations\WP_Super_Cache( $settings_reader ), new Integrations\Cache_Enabler( $settings_reader ) ) as $integration ) {
 			$this->integrations[ $integration->get_id() ] = $integration;
 		}
 	}
